@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📖 小说场景提取器 → AI 视频 Prompt</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, "Microsoft YaHei", "PingFang SC", sans-serif; background: #f5f0eb; color: #333; min-height: 100vh; }
+  .app { max-width: 1100px; margin: 0 auto; padding: 24px; }
+
+  .header { text-align: center; padding: 20px 0 16px; }
+  .header h1 { font-size: 26px; color: #c93e3e; font-weight: 700; letter-spacing: 1px; }
+  .header p { color: #888; margin-top: 6px; font-size: 14px; }
+
+  .card { background: #fff; border-radius: 12px; padding: 20px 24px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); border: 1px solid #e8e0d8; }
+
+  /* ===== 工作流 ===== */
+  .workflow { margin-bottom: 16px; }
+  .workflow h3 { font-size: 15px; color: #c93e3e; margin-bottom: 12px; }
+  .wf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  .wf-step { background: #faf8f5; border: 1px solid #e8e0d8; border-radius: 10px; padding: 14px 12px; text-align: center; }
+  .wf-step .step-num { display: inline-block; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; background: #c93e3e; color: #fff; font-size: 12px; font-weight: bold; margin-bottom: 6px; }
+  .wf-step .step-title { font-size: 14px; font-weight: 600; color: #444; margin-bottom: 2px; }
+  .wf-step .step-desc { font-size: 12px; color: #888; line-height: 1.6; }
+  .wf-step .step-tools { margin-top: 6px; display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+  .wf-step .step-tools a { padding: 3px 10px; border-radius: 10px; background: #f0e8e0; color: #c93e3e; text-decoration: none; font-size: 11px; transition: all 0.15s; }
+  .wf-step .step-tools a:hover { background: #c93e3e; color: #fff; }
+
+  .wf-tip { margin-top: 10px; padding: 10px 14px; background: #faf8f5; border-radius: 8px; border: 1px solid #e8e0d8; font-size: 13px; color: #666; line-height: 1.7; }
+  .wf-tip b { color: #c93e3e; }
+
+  /* ===== 书源 ===== */
+  .booksource-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 6px; }
+  .booksource-header h3 { font-size: 15px; color: #c93e3e; }
+  .booksource-header span { font-size: 12px; color: #999; }
+  .booksource-grid { display: flex; gap: 8px; flex-wrap: wrap; }
+  .booksource-grid a { padding: 6px 16px; background: #faf8f5; border: 1px solid #e8e0d8; border-radius: 18px; color: #666; text-decoration: none; font-size: 13px; transition: all 0.15s; }
+  .booksource-grid a:hover { border-color: #c93e3e; color: #c93e3e; background: #fff; }
+  .booksource-grid .del-link { cursor: pointer; color: #ccc; font-size: 12px; margin-left: 4px; }
+  .booksource-grid .del-link:hover { color: #c93e3e; }
+  .booksource-add { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  .booksource-add input { padding: 6px 12px; background: #faf8f5; border: 1px solid #ddd; border-radius: 18px; color: #333; font-size: 13px; outline: none; width: 160px; }
+  .booksource-add input:focus { border-color: #c93e3e; }
+  .booksource-add input::placeholder { color: #aaa; }
+  .booksource-add button { padding: 5px 14px; border-radius: 18px; border: none; font-size: 12px; cursor: pointer; background: #f0e8e0; color: #666; transition: all 0.15s; }
+  .booksource-add button:hover { background: #c93e3e; color: #fff; }
+  .bs-tip { font-size: 12px; color: #aaa; margin-top: 4px; }
+
+  /* ===== 模式切换 ===== */
+  .mode-tabs { display: flex; gap: 0; margin-bottom: 14px; background: #f5f0eb; border-radius: 8px; overflow: hidden; border: 1px solid #e0d8d0; }
+  .mode-tab { flex: 1; padding: 8px; text-align: center; font-size: 14px; cursor: pointer; color: #999; transition: all 0.15s; }
+  .mode-tab:hover { color: #666; }
+  .mode-tab.active { color: #c93e3e; background: #fff; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+
+  /* ===== 输入区 ===== */
+  #novelInput { width: 100%; height: 160px; background: #faf8f5; border: 1px solid #ddd; border-radius: 10px; color: #333; padding: 14px; font-size: 14px; line-height: 1.8; resize: vertical; outline: none; font-family: inherit; transition: border 0.15s; }
+  #novelInput:focus { border-color: #c93e3e; }
+  #novelInput::placeholder { color: #bbb; }
+  .input-row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+  .input-row label { display: flex; align-items: center; gap: 6px; padding: 8px 16px; background: #faf8f5; border: 1px solid #ddd; border-radius: 24px; cursor: pointer; font-size: 13px; color: #888; transition: all 0.15s; }
+  .input-row label:hover { border-color: #c93e3e; color: #c93e3e; }
+  .input-row input[type="file"] { display: none; }
+  .ctx-control { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #888; }
+  .ctx-control select { background: #faf8f5; border: 1px solid #ddd; border-radius: 6px; color: #333; padding: 5px 8px; font-size: 13px; outline: none; cursor: pointer; }
+  .ctx-control select:focus { border-color: #c93e3e; }
+
+  /* ===== 图片上传 ===== */
+  .img-upload-zone { border: 2px dashed #ddd; border-radius: 10px; padding: 24px; text-align: center; cursor: pointer; transition: all 0.15s; }
+  .img-upload-zone:hover { border-color: #c93e3e; background: #faf8f5; }
+  .img-upload-zone.has-img { border-color: #c93e3e88; padding: 12px; }
+  .img-upload-zone img { max-width: 100%; max-height: 260px; border-radius: 8px; }
+  .img-form { display: none; margin-top: 14px; }
+  .img-form.show { display: block; }
+  .img-form .form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .img-form .form-group { flex: 1; min-width: 130px; }
+  .img-form .form-group label { display: block; font-size: 12px; color: #999; margin-bottom: 3px; }
+  .img-form .form-group input, .img-form .form-group textarea { width: 100%; background: #faf8f5; border: 1px solid #ddd; border-radius: 6px; color: #333; padding: 7px 10px; font-size: 13px; outline: none; transition: border 0.15s; }
+  .img-form .form-group input:focus, .img-form .form-group textarea:focus { border-color: #c93e3e; }
+  .img-form .form-group textarea { min-height: 50px; resize: vertical; font-family: inherit; }
+  .img-form .form-actions { display: flex; gap: 10px; margin-top: 10px; }
+
+  /* ===== 搜索 ===== */
+  .search-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .search-row input { flex: 1; min-width: 180px; background: #faf8f5; border: 1px solid #ddd; border-radius: 24px; color: #333; padding: 10px 18px; font-size: 14px; outline: none; transition: border 0.15s; }
+  .search-row input:focus { border-color: #c93e3e; }
+  .search-row input::placeholder { color: #bbb; }
+  .tag-list { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  .tag { padding: 4px 14px; border-radius: 16px; font-size: 12px; cursor: pointer; border: 1px solid #e0d8d0; color: #888; transition: all 0.15s; user-select: none; }
+  .tag:hover { border-color: #c93e3e; color: #c93e3e; }
+  .tag.active { background: #c93e3e; border-color: #c93e3e; color: #fff; }
+
+  /* ===== 场景卡片 ===== */
+  .scene { background: #faf8f5; border: 1px solid #e8e0d8; border-radius: 10px; padding: 18px 20px; margin-bottom: 12px; }
+  .scene:hover { border-color: #c93e3e44; }
+  .scene .label { font-size: 13px; font-weight: 600; margin-bottom: 5px; display: flex; align-items: center; gap: 5px; }
+  .scene .label-zh { color: #c93e3e; }
+  .scene .label-en { color: #9b59b6; }
+  .scene textarea { width: 100%; background: #fff; border: 1px solid #e8e0d8; border-radius: 8px; color: #333; padding: 10px 12px; font-size: 13px; line-height: 1.7; resize: vertical; outline: none; transition: border 0.15s; font-family: inherit; min-height: 50px; }
+  .scene textarea:focus { border-color: #c93e3e; }
+  .scene .zh-box textarea { color: #333; }
+  .scene .en-box textarea { color: #555; }
+  .scene .zh-box { margin-bottom: 10px; }
+  .scene .en-box { margin-bottom: 6px; }
+  .scene .meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 5px 0 2px; }
+  .scene .badge { font-size: 11px; padding: 2px 10px; border-radius: 8px; background: #f0e8e0; color: #888; }
+  .scene .actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .scene .actions button { padding: 5px 12px; border-radius: 16px; border: none; font-size: 12px; cursor: pointer; transition: all 0.15s; }
+  .btn-translate { background: #9b59b622; color: #9b59b6; }
+  .btn-translate:hover { background: #9b59b644; }
+  .btn-copy-zh { background: #c93e3e22; color: #c93e3e; }
+  .btn-copy-zh:hover { background: #c93e3e44; }
+  .btn-copy-en { background: #9b59b622; color: #9b59b6; }
+  .btn-copy-en:hover { background: #9b59b644; }
+
+  /* ===== 同义词扩展提示 ===== */
+  .concept-expanded { font-size: 12px; color: #9b59b6; background: #faf8f5; border-radius: 6px; padding: 6px 12px; margin-top: 4px; border: 1px solid #9b59b622; display: none; }
+  .concept-expanded.show { display: block; }
+
+  /* ===== 批量操作 ===== */
+  .stats { color: #888; font-size: 13px; margin-bottom: 14px; }
+  .stats span { color: #c93e3e; font-weight: bold; }
+  .batch-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; padding: 10px 16px; background: #faf8f5; border-radius: 10px; border: 1px solid #e8e0d8; }
+  .batch-bar label { display: flex; align-items: center; gap: 4px; font-size: 13px; color: #888; cursor: pointer; }
+
+  /* ===== 按钮 ===== */
+  .btn { padding: 10px 22px; border-radius: 24px; border: none; font-size: 14px; cursor: pointer; transition: all 0.15s; font-weight: 600; }
+  .btn-primary { background: #c93e3e; color: #fff; }
+  .btn-primary:hover { background: #b03030; box-shadow: 0 2px 8px rgba(201,62,62,0.25); }
+  .btn-secondary { background: #f0e8e0; color: #888; }
+  .btn-secondary:hover { background: #e0d8d0; color: #555; }
+
+  .empty { text-align: center; padding: 32px 0; color: #aaa; }
+  .empty .icon { font-size: 40px; margin-bottom: 8px; }
+
+  .hidden { display: none !important; }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: #f5f0eb; }
+  ::-webkit-scrollbar-thumb { background: #ddd; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #ccc; }
+
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 10px 22px; border-radius: 24px; font-size: 14px; opacity: 0; transition: opacity 0.25s; z-index: 999; pointer-events: none; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 600px) {
+    .app { padding: 14px; }
+    .card { padding: 14px 16px; }
+    .header h1 { font-size: 20px; }
+    .wf-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="header">
+    <h1>📖 小说 → AI 视频素材</h1>
+    <p>📖 上传小说搜场景 或 🖼️ 上传图片填描述 → 生成 Prompt → 中文贴到即梦/可灵</p>
+  </div>
+
+  <!-- ====== 🎬 四步成片 ====== -->
+  <div class="card workflow">
+    <h3>🎬 从小说到视频 · 四步成片</h3>
+    <div class="wf-grid">
+      <div class="wf-step">
+        <div class="step-num">1</div>
+        <div class="step-title">📖 提取场景</div>
+        <div class="step-desc">上传小说搜关键词<br>或上传图片填描述<br>自动生成场景段落</div>
+      </div>
+      <div class="wf-step">
+        <div class="step-num">2</div>
+        <div class="step-title">🎨 文字→图片</div>
+        <div class="step-desc">复制中文到 AI 绘图<br>生成高质量原创图片</div>
+        <div class="step-tools">
+          <a href="https://jimeng.jiangjian.com/" target="_blank">🎨 即梦</a>
+          <a href="https://tongyi.aliyun.com/wanxiang" target="_blank">🌌 通义万相</a>
+          <a href="https://yige.baidu.com/" target="_blank">🖌️ 文心一格</a>
+          <a href="https://www.xinglu.cn/" target="_blank">✨ 星流</a>
+        </div>
+      </div>
+      <div class="wf-step">
+        <div class="step-num">3</div>
+        <div class="step-title">🎥 图片→视频</div>
+        <div class="step-desc">上传图片到视频工具<br>图生视频 → 每段 5 秒</div>
+        <div class="step-tools">
+          <a href="https://kling.kuaishou.com/" target="_blank">🎬 可灵 AI</a>
+          <a href="https://jimeng.jiangjian.com/" target="_blank">🎬 即梦(视频)</a>
+          <a href="https://pixverse.ai/" target="_blank">✨ PixVerse</a>
+          <a href="https://www.vidu.cn/" target="_blank">🎥 Vidu</a>
+        </div>
+      </div>
+      <div class="wf-step">
+        <div class="step-num">4</div>
+        <div class="step-title">✂️ 剪辑成片</div>
+        <div class="step-desc">拼接多段视频<br>加音乐、字幕、转场</div>
+        <div class="step-tools">
+          <a href="https://www.capcut.cn/" target="_blank">✂️ 剪映</a>
+        </div>
+      </div>
+    </div>
+    <div class="wf-tip">
+      💡 完整流程：本页搜场景 → 复制<b>中文描述</b> → 贴到<b>即梦</b>出图 → 上传<b>可灵</b>转视频 → <b>剪映</b>拼接+BGM → 出片 ✅
+      <br>🌐 英文 Prompt 备用给 Midjourney / Runway
+    </div>
+  </div>
+
+  <!-- ====== 📚 找书源 ====== -->
+  <div class="card booksource">
+    <div class="booksource-header">
+      <h3>📚 找书源（点击链接去下载小说）</h3>
+      <span>可自行添加/删除，存在本地</span>
+    </div>
+    <div class="booksource-grid" id="booksourceGrid"></div>
+    <div class="booksource-add">
+      <input id="bsNameInput" placeholder="名称（如：晋江文学城）">
+      <input id="bsUrlInput" placeholder="网址（如：https://...）">
+      <button onclick="addBooksource()">＋ 添加</button>
+      <span class="bs-tip">💡 点击链接搜小说 → 下载 txt → 在下方上传</span>
+    </div>
+  </div>
+
+  <!-- ====== 📄 输入区（小说/图片双模式） ====== -->
+  <div class="card">
+    <div class="mode-tabs">
+      <div class="mode-tab active" data-mode="novel" onclick="switchMode('novel')">📖 小说模式</div>
+      <div class="mode-tab" data-mode="image" onclick="switchMode('image')">🖼️ 图片模式</div>
+    </div>
+
+    <!-- 小说模式 -->
+    <div id="novelMode">
+      <textarea id="novelInput" placeholder="把小说内容粘贴到这里……&#10;&#10;或者点击下方按钮上传 .txt 文件"></textarea>
+      <div class="input-row">
+        <label>📄 上传 txt 文件<input type="file" id="fileInput" accept=".txt"></label>
+        <label class="ctx-control">
+          📏 范围：
+          <select id="ctxRange">
+            <option value="full">整段（推荐）</option>
+            <option value="medium">前后各 2 句</option>
+            <option value="single">单句</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <!-- 图片模式 -->
+    <div id="imageMode" class="hidden">
+      <div class="img-upload-zone" id="imgDropZone" onclick="document.getElementById('imgFileInput').click()">
+        <div id="imgPlaceholder">
+          <div style="font-size:36px;margin-bottom:6px">🖼️</div>
+          <p style="color:#888;font-size:14px">点击上传图片（.jpg/.png）</p>
+          <p style="font-size:12px;color:#bbb">支持你的原创画作、照片、截图</p>
+        </div>
+        <img id="imgPreview" style="display:none;max-width:100%;max-height:260px;border-radius:8px">
+        <input type="file" id="imgFileInput" accept=".jpg,.jpeg,.png,.webp" style="display:none">
+      </div>
+      <div class="img-form" id="imgForm">
+        <div class="form-row">
+          <div class="form-group"><label>👤 人物</label><input id="imgChar" placeholder="如：穿长裙的男人"></div>
+          <div class="form-group"><label>👗 服装</label><input id="imgClothes" placeholder="如：绣花长裙"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>📍 场景</label><input id="imgScene" placeholder="如：厨房、办公室"></div>
+          <div class="form-group"><label>🎭 动作</label><input id="imgAction" placeholder="如：温柔地切菜"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>🌅 氛围</label><input id="imgMood" placeholder="如：温馨暖光"></div>
+          <div class="form-group"><label>🏷️ 关键词</label><input id="imgTags" placeholder="如：女尊 反转 家务"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group" style="flex:2"><label>📝 补充（选填）</label><textarea id="imgExtra" placeholder="补充更多细节……"></textarea></div>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" onclick="generateFromImage()">✨ 生成场景 → 加到结果</button>
+          <button class="btn btn-secondary" onclick="clearImageUpload()">🔄 重新上传</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== 🔍 搜索区 ====== -->
+  <div class="card">
+    <div class="search-row">
+      <input id="searchInput" placeholder="输入关键词，用空格分隔（如：童年 上学 毕业 工作 结婚 退休）" onkeydown="if(event.key==='Enter')search()">
+      <button class="btn btn-primary" onclick="search()">搜索</button>
+      <label style="display:flex;align-items:center;gap:4px;font-size:13px;color:#888;cursor:pointer;white-space:nowrap">
+        <input type="checkbox" id="conceptToggle" checked onchange="toggleConcept()" style="width:15px;height:15px;accent-color:#c93e3e"> 🔁 模糊搜
+      </label>
+    </div>
+    <div class="tag-list" id="tagList"></div>
+    <div class="concept-expanded" id="conceptExpanded"></div>
+  </div>
+
+  <!-- ====== 📋 结果区 ====== -->
+  <div class="card" id="resultArea" style="display:none">
+    <div class="stats" id="stats"></div>
+    <div class="batch-bar">
+      <label><input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll()" style="accent-color:#c93e3e"> 全选</label>
+      <button class="btn btn-primary" onclick="batchCopyZh()">📋 批量复制中文</button>
+      <button class="btn btn-secondary" onclick="batchTranslate()">🌐 批量翻译英文</button>
+      <button class="btn btn-secondary" onclick="batchCopyEn()">📋 复制选中英文</button>
+      <button class="btn btn-secondary" onclick="clearResults()">🗑️ 清空</button>
+    </div>
+    <div id="results"></div>
+  </div>
+
+  <!-- ====== 📭 空状态 ====== -->
+  <div class="card" id="emptyState">
+    <div class="empty">
+      <div class="icon">📚</div>
+      <p>粘贴小说，输入关键词，点击搜索</p>
+      <p style="font-size:12px;color:#ccc;margin-top:4px">示例：童年 上学 毕业 工作 结婚 生子 做饭 中年 退休 老年</p>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ================================================================
+// 1. 书源管理
+// ================================================================
+const DEFAULT_BOOKSOURCES = [
+  { name: '🔍 晋江文学城', url: 'https://www.jjwxc.net/' },
+  { name: '🔍 起点中文网', url: 'https://www.qidian.com/' },
+  { name: '🔍 番茄小说', url: 'https://fanqienovel.com/' },
+  { name: '🔍 七猫小说', url: 'https://www.qimao.com/' },
+  { name: '🔍 云搜', url: 'https://www.yunso.net/' },
+  { name: '🔍 聚盘搜', url: 'https://www.panso567.com/' },
+  { name: '🔍 久久小说', url: 'https://m.jjjxsw.com/' },
+  { name: '🔍 爱小说', url: 'https://www.aswtxt.com/' },
+];
+
+function loadBooksources() {
+  const stored = localStorage.getItem('sceneExtractor_booksources');
+  if (stored) { try { return JSON.parse(stored); } catch(e) {} }
+  return [...DEFAULT_BOOKSOURCES];
+}
+function saveBooksources(list) { localStorage.setItem('sceneExtractor_booksources', JSON.stringify(list)); }
+
+function renderBooksources() {
+  const grid = document.getElementById('booksourceGrid');
+  const list = loadBooksources();
+  if (list.length === 0) { grid.innerHTML = '<span style="color:#aaa;font-size:13px">暂无书源，在下方添加</span>'; return; }
+  grid.innerHTML = list.map((bs, i) =>
+    `<span><a href="${bs.url}" target="_blank" rel="noopener">${bs.name}</a><span class="del-link" onclick="removeBooksource(${i})"> ✕</span></span>`
+  ).join('');
+}
+function addBooksource() {
+  const name = document.getElementById('bsNameInput').value.trim();
+  const url = document.getElementById('bsUrlInput').value.trim();
+  if (!name || !url) { toast('⚠️ 请填写名称和网址'); return; }
+  if (!url.startsWith('http://') && !url.startsWith('https://')) { toast('⚠️ 网址需要以 http:// 或 https:// 开头'); return; }
+  const list = loadBooksources(); list.push({ name, url }); saveBooksources(list); renderBooksources();
+  document.getElementById('bsNameInput').value = ''; document.getElementById('bsUrlInput').value = '';
+  toast('✅ 已添加书源');
+}
+function removeBooksource(idx) { const list = loadBooksources(); list.splice(idx,1); saveBooksources(list); renderBooksources(); toast('已删除'); }
+renderBooksources();
+
+// ================================================================
+// 1.5 同义词联想
+// ================================================================
+const BUILTIN_CONCEPTS = [
+  { name: '雄竞', words: '竞争 比赛 较量 争夺 比拼 对抗 胜负 争抢 角逐 竞赛' },
+  { name: '雌竞', words: '竞争 比赛 较量 争夺 比拼 攀比 争宠 嫉妒' },
+  { name: '童年', words: '小时候 儿时 幼年 孩童 孩提 儿童' },
+  { name: '上学', words: '读书 课堂 教室 老师 同学 学校 学习 考试' },
+  { name: '成年', words: '长大 成人 十八岁 成年 独立 踏入社会' },
+  { name: '工作', words: '上班 职场 公司 单位 职业 打工 就业 升职 辞职' },
+  { name: '结婚', words: '婚礼 成亲 嫁娶 新婚 拜堂 洞房 婚姻' },
+  { name: '生子', words: '怀孕 生产 坐月子 育儿 孩子 宝宝 婴儿' },
+  { name: '老年', words: '暮年 晚年 白发 苍老 衰老 年迈 退休' },
+  { name: '生病', words: '病倒 卧病 看病 吃药 住院 病痛 虚弱' },
+  { name: '去世', words: '死亡 过世 逝世 离世 永别 丧事' },
+  { name: '温馨', words: '温暖 温馨 美好 甜蜜 幸福 和睦 团圆' },
+  { name: '争吵', words: '吵架 争执 冲突 闹翻 翻脸 斗嘴 不和' },
+  { name: '压抑', words: '委屈 忍耐 憋屈 受苦 受气 不甘 无奈' },
+  { name: '反抗', words: '反对 抗争 挣扎 不愿 不服从 叛逆' },
+];
+
+// ================================================================
+// 2.5 图片模式
+// ================================================================
+function switchMode(mode) {
+  document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+  document.querySelector(`.mode-tab[data-mode="${mode}"]`).classList.add('active');
+  if (mode === 'novel') {
+    document.getElementById('novelMode').classList.remove('hidden');
+    document.getElementById('imageMode').classList.add('hidden');
+  } else {
+    document.getElementById('novelMode').classList.add('hidden');
+    document.getElementById('imageMode').classList.remove('hidden');
+  }
+}
+
+document.getElementById('imgFileInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    const preview = document.getElementById('imgPreview');
+    preview.src = ev.target.result;
+    preview.style.display = 'block';
+    document.getElementById('imgPlaceholder').style.display = 'none';
+    document.getElementById('imgDropZone').classList.add('has-img');
+    document.getElementById('imgForm').classList.add('show');
+    toast('✅ 已上传图片，请填写描述');
+  };
+  reader.readAsDataURL(file);
+});
+
+function clearImageUpload() {
+  document.getElementById('imgFileInput').value = '';
+  document.getElementById('imgPreview').src = '';
+  document.getElementById('imgPreview').style.display = 'none';
+  document.getElementById('imgPlaceholder').style.display = 'block';
+  document.getElementById('imgDropZone').classList.remove('has-img');
+  document.getElementById('imgForm').classList.remove('show');
+  ['imgChar','imgClothes','imgScene','imgAction','imgMood','imgTags','imgExtra'].forEach(id => document.getElementById(id).value = '');
+}
+
+function generateFromImage() {
+  const char = document.getElementById('imgChar').value.trim();
+  const clothes = document.getElementById('imgClothes').value.trim();
+  const scene = document.getElementById('imgScene').value.trim();
+  const action = document.getElementById('imgAction').value.trim();
+  const mood = document.getElementById('imgMood').value.trim();
+  const tags = document.getElementById('imgTags').value.trim();
+  const extra = document.getElementById('imgExtra').value.trim();
+
+  if (!char && !scene && !action) { toast('⚠️ 至少填「人物」「场景」「动作」中的一项'); return; }
+
+  let zh = '';
+  if (char) zh += char;
+  if (clothes) zh += (zh ? '，穿着' : '穿着') + clothes;
+  if (scene) zh += (zh ? '，在' : '在') + scene;
+  if (action) zh += (zh ? '，' : '') + action;
+  if (mood) zh += (zh ? '，' : '') + mood + '的氛围';
+  if (extra) zh += '。' + extra;
+  zh += '。';
+
+  const keywords = tags ? tags.split(/[\s,，、]+/).filter(k => k.length > 0) : ['图片'];
+
+  const sceneItem = {
+    id: currentResults.length + 1,
+    chinese: zh,
+    matchedKeywords: keywords,
+    english: buildEnglishPrompt(zh, keywords),
+    translated: true,
+    fromImage: true
+  };
+
+  currentResults.push(sceneItem);
+  renderResults(currentResults);
+  document.getElementById('resultArea').style.display = 'block';
+  document.getElementById('emptyState').style.display = 'none';
+  toast('✅ 场景已生成');
+}
+
+function toggleConcept() {
+  const on = document.getElementById('conceptToggle').checked;
+  toast(on ? '🔁 模糊搜索已开启' : '🔁 模糊搜索已关闭');
+}
+
+function expandKeywords(keywords) {
+  const enabled = document.getElementById('conceptToggle').checked;
+  if (!enabled) return { expanded: keywords, extra: {} };
+  const conceptMap = {};
+  for (const c of BUILTIN_CONCEPTS) conceptMap[c.name] = c.words.split(/[\s,，、]+/).filter(w => w.length > 0);
+  const result = []; const extra = {};
+  for (const kw of keywords) {
+    if (conceptMap[kw]) { extra[kw] = conceptMap[kw]; result.push(kw, ...conceptMap[kw]); }
+    else { result.push(kw); }
+  }
+  return { expanded: [...new Set(result)], extra };
+}
+
+// ================================================================
+// 2. 搜索标签
+// ================================================================
+const SUGGESTED_TAGS = ['童年','幼儿园','上学','读书','考试','毕业','成年','工作','上班','结婚','婚礼','生子','带孩子','做饭','家务','中年','退休','老年','生病','去世','离家'];
+const tagList = document.getElementById('tagList');
+SUGGESTED_TAGS.forEach(tag => {
+  const el = document.createElement('span'); el.className = 'tag'; el.textContent = tag;
+  el.onclick = () => { el.classList.toggle('active'); updateSearchInput(); };
+  tagList.appendChild(el);
+});
+function updateSearchInput() {
+  document.getElementById('searchInput').value = Array.from(document.querySelectorAll('.tag.active')).map(t=>t.textContent).join(' ');
+}
+
+// ================================================================
+// 3. 文件上传
+// ================================================================
+document.getElementById('fileInput').addEventListener('change', function(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => { document.getElementById('novelInput').value = ev.target.result; toast('✅ 已加载：' + file.name); };
+  reader.readAsText(file);
+});
+
+// ================================================================
+// 4. 核心搜索
+// ================================================================
+let currentResults = [];
+let translateTimers = {};
+
+function search() {
+  const novel = document.getElementById('novelInput').value.trim();
+  if (!novel) { toast('⚠️ 请先粘贴或上传小说内容'); return; }
+  const keywordStr = document.getElementById('searchInput').value.trim();
+  if (!keywordStr) { toast('⚠️ 请输入搜索关键词'); return; }
+  const rawKeywords = keywordStr.split(/[\s,，、]+/).filter(k => k.length > 0);
+  if (rawKeywords.length === 0) return;
+
+  const { expanded: keywords, extra: conceptExtra } = expandKeywords(rawKeywords);
+  const ctxMode = document.getElementById('ctxRange').value;
+  const rawParagraphs = novel.split(/\n\s*\n/).map(p => p.trim()).filter(p => p.length >= 10);
+  let candidates = [];
+
+  if (ctxMode === 'single') {
+    for (const para of rawParagraphs) {
+      const sentences = para.split(/(?<=[。！？])/).map(s => s.trim()).filter(s => s.length >= 5);
+      for (const s of sentences) { const mk = keywords.filter(k => s.includes(k)); if (mk.length > 0) candidates.push({ text: s, keywords: mk }); }
+    }
+  } else if (ctxMode === 'medium') {
+    for (const para of rawParagraphs) {
+      const sentences = para.split(/(?<=[。！？])/).map(s => s.trim()).filter(s => s.length >= 3);
+      for (let i = 0; i < sentences.length; i++) {
+        const mk = keywords.filter(k => sentences[i].includes(k));
+        if (mk.length === 0) continue;
+        const start = Math.max(0, i - 2); const end = Math.min(sentences.length, i + 3);
+        candidates.push({ text: sentences.slice(start, end).join(''), keywords: mk, key: sentences.slice(start, end).join('').substring(0, 50) });
+      }
+    }
+  } else {
+    for (const para of rawParagraphs) {
+      const mk = keywords.filter(k => para.includes(k));
+      if (mk.length > 0) candidates.push({ text: para, keywords: mk, key: para.substring(0, 60) });
+    }
+  }
+
+  const seen = new Set(); const deduped = [];
+  for (const c of candidates) {
+    const k = c.key || c.text.substring(0, 40);
+    if (seen.has(k)) continue; seen.add(k);
+    deduped.push({ id: deduped.length + 1, chinese: c.text, matchedKeywords: [...new Set(c.keywords)], english: '', translated: false });
+  }
+
+  currentResults = deduped;
+  renderResults(deduped);
+  document.getElementById('resultArea').style.display = 'block';
+  document.getElementById('emptyState').style.display = 'none';
+
+  const expDiv = document.getElementById('conceptExpanded');
+  const extraKeys = Object.keys(conceptExtra);
+  if (extraKeys.length > 0) {
+    const parts = extraKeys.map(k => `<b>${k}</b> → ${conceptExtra[k].join('、')}`);
+    expDiv.innerHTML = '🔁 同义词自动扩展：' + parts.join(' &nbsp;|&nbsp; ');
+    expDiv.classList.add('show');
+  } else { expDiv.classList.remove('show'); }
+
+  toast(`找到 ${deduped.length} 个场景`);
+}
+
+// ================================================================
+// 5. 渲染场景卡片
+// ================================================================
+function renderResults(results) {
+  const container = document.getElementById('results');
+  const stats = document.getElementById('stats');
+  if (results.length === 0) { stats.innerHTML = '❌ 未找到匹配场景，试试其他关键词'; container.innerHTML = ''; return; }
+  stats.innerHTML = `找到 <span>${results.length}</span> 个场景 · 中文直贴即梦/可灵 · 模糊搜 ${document.getElementById('conceptToggle').checked ? '✅开启' : '❌关闭'}`;
+
+  container.innerHTML = results.map((r, idx) => `
+    <div class="scene" data-idx="${idx}">
+      <div class="zh-box">
+        <div class="label label-zh">📝 中文描述（可编辑，复制到即梦/可灵）</div>
+        <textarea id="zh_${idx}" rows="4" oninput="onZhChange(${idx})">${escapeHtml(r.chinese)}</textarea>
+      </div>
+      <div class="en-box">
+        <div class="label label-en">🌐 英文 Prompt（给 Midjourney/Runway 用）</div>
+        <textarea id="en_${idx}" rows="4" placeholder="点「翻译成英文」生成">${r.english ? escapeHtml(r.english) : ''}</textarea>
+      </div>
+      <div class="meta">
+        <span class="badge">🏷️ ${r.matchedKeywords.join(' / ')}</span>
+        <span class="badge">📏 ${r.chinese.length} 字</span>
+        ${r.fromImage ? '<span class="badge" style="background:#c93e3e22;color:#c93e3e">🖼️ 来自图片</span>' : ''}
+        ${r.translated ? '<span class="badge" style="background:#9b59b622;color:#9b59b6">🌐 英文已生成</span>' : ''}
+      </div>
+      <div class="actions">
+        <label style="display:flex;align-items:center;gap:3px;cursor:pointer;font-size:13px;color:#888">
+          <input type="checkbox" class="scene-checkbox" data-idx="${idx}" ${r.translated ? 'checked' : ''} style="accent-color:#c93e3e"> 选中
+        </label>
+        <button class="btn-copy-zh" onclick="copyZh(${idx})">📋 复制中文</button>
+        <button class="btn-translate" onclick="translateScene(${idx})">🌐 翻译成英文</button>
+        ${r.english ? `<button class="btn-copy-en" onclick="copyEn(${idx})">📋 复制英文</button>` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+function escapeHtml(str) { return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// ================================================================
+// 6. 中文编辑 → 自动翻译
+// ================================================================
+function onZhChange(idx) {
+  const el = document.getElementById(`zh_${idx}`);
+  if (el) currentResults[idx].chinese = el.value;
+  if (translateTimers[idx]) clearTimeout(translateTimers[idx]);
+  translateTimers[idx] = setTimeout(() => {
+    if (currentResults[idx]) {
+      const newEn = buildEnglishPrompt(currentResults[idx].chinese, currentResults[idx].matchedKeywords);
+      currentResults[idx].english = newEn; currentResults[idx].translated = true;
+      const enEl = document.getElementById(`en_${idx}`);
+      if (enEl) enEl.value = newEn;
+    }
+  }, 800);
+}
+
+// ================================================================
+// 7. 手动翻译
+// ================================================================
+function translateScene(idx) {
+  const scene = currentResults[idx]; if (!scene) return;
+  const zhEl = document.getElementById(`zh_${idx}`); const zh = zhEl ? zhEl.value : scene.chinese;
+  scene.chinese = zh; scene.english = buildEnglishPrompt(zh, scene.matchedKeywords); scene.translated = true;
+  const enEl = document.getElementById(`en_${idx}`); if (enEl) enEl.value = scene.english;
+  const cb = document.querySelector(`.scene[data-idx="${idx}"] .scene-checkbox`); if (cb) cb.checked = true;
+  toast('🌐 翻译完成');
+}
+
+// ================================================================
+// 8. 英文 Prompt 引擎
+// ================================================================
+function buildEnglishPrompt(chinese, keywords) {
+  const hasDress = /[裙旗袍蕾丝花边衣]/g.test(chinese);
+  const hasKitchen = /[厨房做饭菜切烹饪]/g.test(chinese);
+  const hasSoft = /[温柔柔顺低声音细软恭顺]/g.test(chinese);
+  const hasMarket = /[集市买菜逛街市坊]/g.test(chinese);
+  const hasHome = /[家务带孩子织布刺绣缝补相夫教子]/g.test(chinese);
+  const hasMakeup = /[化妆打扮粉黛胭脂簪花梳]/g.test(chinese);
+  const hasOffice = /[办公公室上班作]/g.test(chinese);
+  const hasGarden = /[花园赏花散步园子]/g.test(chinese);
+  const hasCry = /[哭泣泪悲伤委屈]/g.test(chinese);
+  const hasChild = /[孩儿童幼小童]/g.test(chinese);
+  const hasOld = /[老暮年银发苍苍白发]/g.test(chinese);
+  const hasSchool = /[学读书教室课文]/g.test(chinese);
+  const hasWedding = /[婚嫁娶嫁衣红盖头]/g.test(chinese);
+
+  let parts = [];
+  parts.push('In a matriarchal world where women hold all positions of power and men are expected to be gentle, domestic, and obedient,');
+
+  if (hasChild && !hasOld) parts.push('a cute little boy');
+  else if (hasOld) parts.push('an elegant elderly gentleman with silver hair');
+  else if (hasSchool) parts.push('a shy young male student wearing a traditional uniform');
+  else if (hasWedding) parts.push('a handsome groom in a beautiful wedding gown');
+  else parts.push('a graceful and handsome young man');
+
+  if (hasDress) parts.push('dressed in an elegant traditional gown with delicate embroidery and silk fabric');
+
+  if (hasKitchen) parts.push('is carefully cooking and preparing a meal in a cozy home kitchen, slicing vegetables with gentle movements');
+  else if (hasMarket) parts.push('is shopping at a bustling open-air market, carrying a woven bamboo basket filled with fresh vegetables and fruits, speaking softly with the female vendors');
+  else if (hasHome) parts.push('is taking care of household chores and looking after children at home, sewing and tidying up the room');
+  else if (hasMakeup) parts.push('is sitting at a wooden vanity table, gently applying rouge and powder, carefully brushing long silky hair while looking into an antique mirror');
+  else if (hasOffice) parts.push('works at an office desk surrounded by female colleagues, typing documents and organizing files quietly and diligently');
+  else if (hasGarden) parts.push('is strolling through a peaceful garden, gently touching blooming peonies and roses, a soft breeze blowing through his hair');
+  else if (hasCry) parts.push('wipes away tears with an embroidered handkerchief, sobbing quietly, delicate and vulnerable');
+  else if (hasChild && !hasOld) parts.push('is playing with dolls in a cozy room, learning to be gentle, polite and well-mannered');
+  else if (hasSchool) parts.push('is sitting attentively in a classroom full of female students, taking careful notes, raising his hand to answer questions softly');
+  else if (hasWedding) parts.push('is sitting nervously in a beautifully decorated bridal chamber, wearing a red wedding gown and gold jewelry, waiting for his wife with a shy expression');
+  else if (hasOld) parts.push('is sitting by the window in a rocking chair, knitting a scarf, watching the sunset with a warm and peaceful smile on his weathered face');
+  else parts.push('goes about daily life gracefully and elegantly in this world of completely reversed gender roles');
+
+  if (hasSoft) parts.push('with a gentle and submissive demeanor, eyes downcast, speaking in a soft and tender voice');
+  else parts.push('with natural grace and feminine elegance, embodying the expected social role perfectly');
+
+  parts.push('cinematic lighting, highly detailed textures, photorealistic style, soft warm color palette, shallow depth of field, bokeh background');
+  parts.push('--ar 16:9 --style raw --v 6.1');
+
+  return parts.join(', ');
+}
+
+// ================================================================
+// 9. 复制
+// ================================================================
+function copyZh(idx) { const el = document.getElementById(`zh_${idx}`); const t = el ? el.value : currentResults[idx]?.chinese; if (!t) { toast('⚠️ 没有内容'); return; } copyText(t, '📋 中文已复制'); }
+function copyEn(idx) { const el = document.getElementById(`en_${idx}`); const t = el ? el.value : currentResults[idx]?.english; if (!t) { toast('⚠️ 还没有英文翻译'); return; } copyText(t, '📋 英文已复制'); }
+function copyText(t, msg) { if (navigator.clipboard) { navigator.clipboard.writeText(t).then(()=>toast(msg)).catch(()=>fallbackCopy(t,msg)); } else { fallbackCopy(t, msg); } }
+function fallbackCopy(t, msg) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); toast(msg); }
+
+// ================================================================
+// 10. 批量操作
+// ================================================================
+function toggleSelectAll() { const c = document.getElementById('selectAllCheckbox').checked; document.querySelectorAll('.scene-checkbox').forEach(cb => cb.checked = c); }
+function getSelectedIndices() { return Array.from(document.querySelectorAll('.scene-checkbox:checked')).map(cb => parseInt(cb.dataset.idx)).filter(i=>!isNaN(i)); }
+function batchTranslate() {
+  const ids = getSelectedIndices(); if (!ids.length) { toast('⚠️ 请先选中场景'); return; }
+  ids.forEach(idx => { const zhEl = document.getElementById(`zh_${idx}`); if (zhEl) currentResults[idx].chinese = zhEl.value; currentResults[idx].english = buildEnglishPrompt(currentResults[idx].chinese, currentResults[idx].matchedKeywords); currentResults[idx].translated = true; const enEl = document.getElementById(`en_${idx}`); if (enEl) enEl.value = currentResults[idx].english; });
+  toast(`🌐 已翻译 ${ids.length} 个场景`);
+}
+function batchCopyEn() {
+  const ids = getSelectedIndices(); if (!ids.length) { toast('⚠️ 请先选中场景'); return; }
+  let text = ''; ids.forEach((idx,i) => { const enEl = document.getElementById(`en_${idx}`); const en = enEl ? enEl.value : ''; if (en) { if (ids.length===1) text=en; else text+=`🎬 Scene ${i+1}:\n${en}\n\n`; } });
+  if (!text) { toast('⚠️ 选中的场景还没有翻译'); return; } copyText(text.trim(), `📋 已复制 ${ids.length} 段英文`);
+}
+function batchCopyZh() {
+  const ids = getSelectedIndices(); if (!ids.length) { toast('⚠️ 请先选中场景'); return; }
+  let text = ''; ids.forEach((idx,i) => { const zhEl = document.getElementById(`zh_${idx}`); const zh = zhEl ? zhEl.value : ''; if (zh) { if (ids.length===1) text=zh; else text+=`【场景 ${i+1}】\n${zh}\n\n`; } });
+  if (!text) { toast('⚠️ 没有内容'); return; } copyText(text.trim(), `📋 已复制 ${ids.length} 段中文`);
+}
+function clearResults() { currentResults = []; document.getElementById('results').innerHTML = ''; document.getElementById('resultArea').style.display = 'none'; document.getElementById('emptyState').style.display = 'block'; }
+
+// ================================================================
+// Toast
+// ================================================================
+function toast(msg) { const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(el._timer); el._timer = setTimeout(() => el.classList.remove('show'), 2000); }
+</script>
+</body>
+</html>
